@@ -1,6 +1,6 @@
 # GitHub Reach API
 
-An original, independent read-only REST API for public GitHub data, inspired by the discovery concept of [Agent-Reach](https://github.com/Panniantong/Agent-Reach). Built for developers and AI agents using the official GitHub REST API, with a responsive visual profile dashboard, contribution heatmap, clickable repositories, data discovery views, and developer API specification.
+An original, independent read-only REST API for public GitHub data. Built for developers and AI agents using the official GitHub REST API, with a responsive visual profile dashboard, contribution heatmap, clickable repositories, data discovery views, and developer API specification.
 
 ## Live service
 
