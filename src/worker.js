@@ -2,7 +2,7 @@ import { ApiError,resolve,upstream,openapi } from './api.js';
 import { html,js,css } from './web.js';
 const base={'access-control-allow-origin':'*','access-control-allow-methods':'GET, OPTIONS','access-control-allow-headers':'accept,content-type','access-control-expose-headers':'retry-after,x-cache','x-content-type-options':'nosniff','referrer-policy':'no-referrer'};
 const json=(value,status=200,extra={})=>new Response(JSON.stringify(value),{status,headers:{...base,'content-type':'application/json; charset=utf-8','cache-control':'no-store',...extra}});
-const staticResponse=(body,type)=>new Response(body,{headers:{...base,'content-type':type,'cache-control':'public, max-age=300','content-security-policy':"default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https://avatars.githubusercontent.com; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'"}});
+const staticResponse=(body,type)=>new Response(body,{headers:{...base,'content-type':type,'cache-control':type.startsWith('text/html')?'no-cache':'public, max-age=300','content-security-policy':"default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https://avatars.githubusercontent.com; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'"}});
 export function createHandler({fetcher=fetch,localCache=null}={}){
  return async (request,env={},ctx={})=>{
  try{
@@ -21,7 +21,7 @@ export function createHandler({fetcher=fetch,localCache=null}={}){
  if(!spec)throw new ApiError(404,'not_found','Unknown endpoint; see /openapi.json');
  if(format!=='json'&&request.headers.get('accept')?.includes('text/html')){const target=new URL('/',url.origin);target.searchParams.set('view',path+(params.size?'?'+params:''));return Response.redirect(target.href,302);}
  if(env.API_RATE_LIMIT){const {success}=await env.API_RATE_LIMIT.limit({key:request.headers.get('CF-Connecting-IP')||'unknown'});if(!success)throw new ApiError(429,'rate_limited','Too many requests. Retry in 60 seconds.',60);}
- const cacheKey=new Request(url.origin+'/_cache/'+encodeURIComponent(spec.url.href),{method:'GET'});
+ const cacheKey=new Request(url.origin+'/_cache/'+(spec.route.calendar?'calendar-v2/':'')+encodeURIComponent(spec.url.href),{method:'GET'});
  const edge=typeof caches!=='undefined'?caches.default:null;
  let hit=null;
  if(edge)try{hit=await edge.match(cacheKey);}catch{}

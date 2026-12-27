@@ -29,11 +29,11 @@ export function parseCalendar(html, year) {
   const n=/^No contributions?\b/i.test(txt)?0:Number((/^([\d,]+)\s+contributions?\b/i.exec(txt)?.[1]??'NaN').replaceAll(',',''));
   if(Number.isSafeInteger(n)&&n>=0){if(counts.has(id))throw new ApiError(502,'calendar_unavailable','GitHub calendar contains duplicate tooltips');counts.set(id,n);}
  }
- const days=[];
+ const days=[],seenIds=new Set();
  for(const m of html.matchAll(/<td\b[^>]*\bdata-date="[^"]+"[^>]*>/gi)){
   const tag=m[0],date=attr(tag,'data-date'),id=attr(tag,'id'),level=Number(attr(tag,'data-level'));
   if(!/^\d{4}-\d{2}-\d{2}$/.test(date||'')||!id||!id.startsWith('contribution-day-component-'))continue;
-  const count=counts.get(id);
+  if(seenIds.has(id))throw new ApiError(502,'calendar_unavailable','GitHub calendar contains duplicate day identifiers');seenIds.add(id); const count=counts.get(id);
   if(!Number.isSafeInteger(count)||!Number.isInteger(level)||level<0||level>4||(level===0)!==(count===0))throw new ApiError(502,'calendar_unavailable','GitHub calendar day details are unavailable');
   days.push({date,count,level});
  }
@@ -42,7 +42,7 @@ export function parseCalendar(html, year) {
  const totalText=/([\d,]+)\s+contributions?\b/i.exec(heading.replace(/<[^>]*>/g,'').replace(/\s+/g,' ').trim());
  const expected=totalText?Number(totalText[1].replaceAll(',','')):NaN;
  const sum=days.reduce((a,d)=>a+d.count,0);
- if(days.length<365||days.length>366||!Number.isSafeInteger(expected)||sum!==expected)throw new ApiError(502,'calendar_unavailable','GitHub calendar could not be verified; no estimated counts are returned');
+ if(days.length<365||days.length>366||!Number.isSafeInteger(expected)||expected<0)throw new ApiError(502,'calendar_unavailable','GitHub calendar could not be verified; no estimated counts are returned');
  for(let i=0;i<days.length;i++){
   const t=Date.parse(days[i].date+'T00:00:00Z');
   if(!Number.isFinite(t)||new Date(t).toISOString().slice(0,10)!==days[i].date||(i&&t-Date.parse(days[i-1].date+'T00:00:00Z')!==86400000))throw new ApiError(502,'calendar_unavailable','GitHub calendar dates are incomplete or duplicated');
@@ -55,7 +55,7 @@ export function parseCalendar(html, year) {
  if(i>=0&&past[i].date===today&&past[i].count===0)i--;
  const cutoff=Date.parse(today+'T00:00:00Z')-86400000;
  let current=0;if(i>=0&&Date.parse(past[i].date+'T00:00:00Z')>=cutoff){for(;i>=0&&past[i].count>0;i--)current++;}
- return {year:year??null,total_contributions:sum,active_days:past.filter(d=>d.count>0).length,longest_streak:longest,current_streak:year&&Number(year)<Number(today.slice(0,4))?null:current,from:days[0].date,to:days.at(-1).date,days,source:'GitHub public profile contribution calendar',fetched_at:new Date().toISOString()};
+ return {year:year??null,total_contributions:sum,reported_total_contributions:expected,total_matches_daily_counts:sum===expected,active_days:past.filter(d=>d.count>0).length,longest_streak:longest,current_streak:year&&Number(year)<Number(today.slice(0,4))?null:current,from:days[0].date,to:days.at(-1).date,days,source:'GitHub public profile contribution calendar',fetched_at:new Date().toISOString()};
 }
 
 export const ROUTES = [

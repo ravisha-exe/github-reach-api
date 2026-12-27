@@ -472,7 +472,7 @@
           "script": {
             "exec": [
               "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
-              "pm.test('Exact calendar days and contribution total', () => {const d=pm.response.json().data;pm.expect(d.days.length).to.be.within(365,366);pm.expect(d.days.reduce((s,x)=>s+x.count,0)).to.eql(d.total_contributions);});"
+              "pm.test('Exact calendar days and contribution total', () => {const d=pm.response.json().data;pm.expect(d.days.length).to.be.within(365,366);pm.expect(d.days.reduce((s,x)=>s+x.count,0)).to.eql(d.total_contributions);pm.expect(d.reported_total_contributions).to.be.a(\u0027number\u0027);pm.expect(d.total_matches_daily_counts).to.eql(d.total_contributions===d.reported_total_contributions);});"
             ],
             "type": "text/javascript"
           },
@@ -497,7 +497,7 @@
           "script": {
             "exec": [
               "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
-              "pm.test('Exact selected calendar year', () => {const d=pm.response.json().data;pm.expect(d.from).to.eql('2025-01-01');pm.expect(d.to).to.eql('2025-12-31');pm.expect(d.days.length).to.eql(365);pm.expect(d.days.reduce((s,x)=>s+x.count,0)).to.eql(d.total_contributions);});"
+              "pm.test('Exact selected calendar year', () => {const d=pm.response.json().data;pm.expect(d.from).to.eql('2025-01-01');pm.expect(d.to).to.eql('2025-12-31');pm.expect(d.days.length).to.eql(365);pm.expect(d.days.reduce((s,x)=>s+x.count,0)).to.eql(d.total_contributions);pm.expect(d.reported_total_contributions).to.be.a(\u0027number\u0027);pm.expect(d.total_matches_daily_counts).to.eql(d.total_contributions===d.reported_total_contributions);});"
             ],
             "type": "text/javascript"
           },
