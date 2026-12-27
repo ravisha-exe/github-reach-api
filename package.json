@@ -1,0 +1,17 @@
+{
+  "name": "github-reach-api",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Read-only GitHub discovery and repository API for developers and AI agents",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test test/api.test.js",
+    "check": "node --check src/worker.js && node --check src/server.js && node --check src/web.js && node --check src/api.js",
+    "test:live": "node test/live-smoke.mjs"
+  },
+  "license": "MIT"
+}
