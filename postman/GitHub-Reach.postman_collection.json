@@ -454,6 +454,56 @@
           }
         }
       ]
+    },
+    {
+      "name": "Public contribution calendar",
+      "request": {
+        "header": [
+          {
+            "value": "application/json",
+            "key": "Accept"
+          }
+        ],
+        "url": "{{baseUrl}}/users/{{username}}/contributions",
+        "method": "GET"
+      },
+      "event": [
+        {
+          "script": {
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "pm.test('Exact calendar days and contribution total', () => {const d=pm.response.json().data;pm.expect(d.days.length).to.be.within(365,366);pm.expect(d.days.reduce((s,x)=>s+x.count,0)).to.eql(d.total_contributions);});"
+            ],
+            "type": "text/javascript"
+          },
+          "listen": "test"
+        }
+      ]
+    },
+    {
+      "name": "2025 public contribution calendar",
+      "request": {
+        "header": [
+          {
+            "value": "application/json",
+            "key": "Accept"
+          }
+        ],
+        "url": "{{baseUrl}}/users/{{username}}/contributions?year=2025",
+        "method": "GET"
+      },
+      "event": [
+        {
+          "script": {
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "pm.test('Exact selected calendar year', () => {const d=pm.response.json().data;pm.expect(d.from).to.eql('2025-01-01');pm.expect(d.to).to.eql('2025-12-31');pm.expect(d.days.length).to.eql(365);pm.expect(d.days.reduce((s,x)=>s+x.count,0)).to.eql(d.total_contributions);});"
+            ],
+            "type": "text/javascript"
+          },
+          "listen": "test"
+        }
+      ]
     }
   ]
 }

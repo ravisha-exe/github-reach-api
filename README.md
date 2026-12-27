@@ -1,10 +1,11 @@
 # GitHub Reach API
 
-An original, independent read-only REST API for public GitHub data, inspired by the discovery concept of [Agent-Reach](https://github.com/Panniantong/Agent-Reach). Built for developers and AI agents using the official GitHub REST API, with a responsive interactive explorer and OpenAPI specification.
+An original, independent read-only REST API for public GitHub data, inspired by the discovery concept of [Agent-Reach](https://github.com/Panniantong/Agent-Reach). Built for developers and AI agents using the official GitHub REST API, with a responsive visual profile dashboard, contribution heatmap, clickable repositories, data discovery views, and developer API specification.
 
 ## Live service
 
-- [API explorer](https://githubapi.devhubx.workers.dev/)
+- [Profile lookup dashboard](https://githubapi.devhubx.workers.dev/)
+- [Example developer dashboard](https://githubapi.devhubx.workers.dev/?user=ravisha-exe)
 - [OpenAPI specification](https://githubapi.devhubx.workers.dev/openapi.json)
 - [Health](https://githubapi.devhubx.workers.dev/api/v1/health)
 - API base: https://githubapi.devhubx.workers.dev/api/v1
@@ -24,6 +25,7 @@ Open http://localhost:3000/ or http://localhost:3000/openapi.json. The JSON pref
 
 - GET /users/{username} — profile
 - GET /users/{username}/repos — public repositories
+- GET /users/{username}/contributions — verified public GitHub contribution calendar, optional year (2008 through current year)
 - GET /users/{username}/events — recent public events, not lifetime contributions
 - GET /repos/{owner}/{repo} — repository metadata and license
 - GET /repos/{owner}/{repo}/readme — plain Markdown
@@ -66,3 +68,11 @@ For production traffic on shared egress IPs, a dedicated GitHub OAuth app can us
 
 MIT License. Copyright (c) 2026 Ravisha Rathod. This license covers the original project code, not GitHub's data or third-party content.
 [Live Postman test report](POSTMAN-TEST-REPORT.md).
+
+## Dashboard and browser behavior
+
+Profile lookup accepts a public GitHub username. All listed public repositories are clickable, with pagination, search within loaded results, and repository views for README, languages, issues, pull requests, commits and comments. Recent events are not a lifetime contribution total. The heatmap uses GitHub's publicly rendered calendar table and exact daily tooltips, verifying contiguous dates and the reported total before returning results; if GitHub changes its public markup or is unavailable, the API reports an error instead of inventing counts. If GitHub makes anonymized private contribution counts public on a profile, those counts can appear, but no private repository details are accessed.
+
+Browser requests for data endpoints with Accept: text/html open the corresponding visual view. REST/API clients continue to get JSON. Set Accept: application/json or append ?format=json (or &format=json) to request raw JSON explicitly. Calendar results cache for 30 minutes; REST results cache for 5 minutes. Section failures remain separate and offer retry.
+
+[Dashboard verification](DASHBOARD-TEST-REPORT.md).

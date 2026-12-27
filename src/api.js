@@ -16,8 +16,51 @@ const event = o => ({ ...field(o,'id','type','created_at','public'), actor:o.act
 const list = map => (d, p, r) => ({ items:d.map(map), page:p.page, per_page:p.per_page, has_next:/rel="next"/.test(r.headers.get('link') || '') });
 const search = map => (d,p,r) => ({ total_count:d.total_count,incomplete_results:d.incomplete_results, ...list(map)(d.items,p,r) });
 const raw = (d,p,r) => d;
+
+// Parse only the public contribution table and its paired tooltips; never infer
+// a day or a count from events, private data, or color intensity.
+export function parseCalendar(html, year) {
+ const attr=(tag,key)=>new RegExp('(?:^|\\s)'+key+'="([^"]+)"').exec(tag)?.[1];
+ const counts=new Map();
+ for(const m of html.matchAll(/<tool-tip\b([^>]*)>([\s\S]*?)<\/tool-tip>/gi)){
+  const id=attr(m[1],'for');
+  if(!id||!id.startsWith('contribution-day-component-'))continue;
+  const txt=m[2].replace(/<[^>]*>/g,'').trim();
+  const n=/^No contributions?\b/i.test(txt)?0:Number((/^([\d,]+)\s+contributions?\b/i.exec(txt)?.[1]??'NaN').replaceAll(',',''));
+  if(Number.isSafeInteger(n)&&n>=0){if(counts.has(id))throw new ApiError(502,'calendar_unavailable','GitHub calendar contains duplicate tooltips');counts.set(id,n);}
+ }
+ const days=[];
+ for(const m of html.matchAll(/<td\b[^>]*\bdata-date="[^"]+"[^>]*>/gi)){
+  const tag=m[0],date=attr(tag,'data-date'),id=attr(tag,'id'),level=Number(attr(tag,'data-level'));
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(date||'')||!id||!id.startsWith('contribution-day-component-'))continue;
+  const count=counts.get(id);
+  if(!Number.isSafeInteger(count)||!Number.isInteger(level)||level<0||level>4||(level===0)!==(count===0))throw new ApiError(502,'calendar_unavailable','GitHub calendar day details are unavailable');
+  days.push({date,count,level});
+ }
+ days.sort((a,b)=>a.date.localeCompare(b.date));
+ const heading=/<h2\b[^>]*id="js-contribution-activity-description"[^>]*>([\s\S]*?)<\/h2>/i.exec(html)?.[1]??'';
+ const totalText=/([\d,]+)\s+contributions?\b/i.exec(heading.replace(/<[^>]*>/g,'').replace(/\s+/g,' ').trim());
+ const expected=totalText?Number(totalText[1].replaceAll(',','')):NaN;
+ const sum=days.reduce((a,d)=>a+d.count,0);
+ if(days.length<365||days.length>366||!Number.isSafeInteger(expected)||sum!==expected)throw new ApiError(502,'calendar_unavailable','GitHub calendar could not be verified; no estimated counts are returned');
+ for(let i=0;i<days.length;i++){
+  const t=Date.parse(days[i].date+'T00:00:00Z');
+  if(!Number.isFinite(t)||new Date(t).toISOString().slice(0,10)!==days[i].date||(i&&t-Date.parse(days[i-1].date+'T00:00:00Z')!==86400000))throw new ApiError(502,'calendar_unavailable','GitHub calendar dates are incomplete or duplicated');
+ }
+ if(year&&(days[0].date!==year+'-01-01'||days.at(-1).date!==year+'-12-31'))throw new ApiError(502,'calendar_unavailable','GitHub returned an unexpected calendar year');
+ const today=new Date().toISOString().slice(0,10);
+ const past=days.filter(d=>d.date<=today);
+ let streak=0,longest=0;for(const d of past){streak=d.count?streak+1:0;longest=Math.max(longest,streak);}
+ let i=past.length-1;
+ if(i>=0&&past[i].date===today&&past[i].count===0)i--;
+ const cutoff=Date.parse(today+'T00:00:00Z')-86400000;
+ let current=0;if(i>=0&&Date.parse(past[i].date+'T00:00:00Z')>=cutoff){for(;i>=0&&past[i].count>0;i--)current++;}
+ return {year:year??null,total_contributions:sum,active_days:past.filter(d=>d.count>0).length,longest_streak:longest,current_streak:year&&Number(year)<Number(today.slice(0,4))?null:current,from:days[0].date,to:days.at(-1).date,days,source:'GitHub public profile contribution calendar',fetched_at:new Date().toISOString()};
+}
+
 export const ROUTES = [
  { path:'/users/{username}', upstream:'/users/{username}', title:'Public profile', sample:'octocat', map:user },
+ { path:'/users/{username}/contributions', upstream:'/users/{username}/contributions', title:'Public contribution calendar', sample:'octocat', calendar:true,map:raw },
  { path:'/users/{username}/repos', upstream:'/users/{username}/repos', title:'Public repositories', sample:'octocat', page:true, fixed:{type:'owner',sort:'updated',direction:'desc'}, map:list(repo) },
  { path:'/users/{username}/events', upstream:'/users/{username}/events/public', title:'Recent public events', sample:'octocat', page:true,map:list(event) },
  { path:'/repos/{owner}/{repo}', upstream:'/repos/{owner}/{repo}', title:'Repository overview', sample:'Panniantong/Agent-Reach',map:repo },
@@ -50,12 +93,13 @@ export function resolve(pathname, params) {
   if(k==='number' && (!/^[1-9]\d{0,9}$/.test(v))) bad('Issue/PR number must be a positive integer');
   values[k]=v;
  });
- const accepted=new Set([...(route.page?['page','per_page']:[]),...(route.search?['q']:[]),...(route.state?['state']:[])]);
+ const accepted=new Set([...(route.page?['page','per_page']:[]),...(route.search?['q']:[]),...(route.state?['state']:[]),...(route.calendar?['year']:[])]);
  for(const k of params.keys()){if(!accepted.has(k)||params.getAll(k).length!==1)bad('Unknown or duplicated query parameter: '+k);}
  const query={};
  if(route.page){for(const [k,d,max] of [['page',1,100],['per_page',10,50]]){const v=params.get(k)??String(d); if(!/^\d+$/.test(v)||+v<1||+v>max)bad(k+' must be 1-'+max); query[k]=+v;}}
  if(route.state){const v=params.get('state')??'open'; if(!['open','closed','all'].includes(v))bad('state must be open, closed or all'); query.state=v;}
  if(route.search){const q=(params.get('q')??'').trim(); if(!q||q.length>256||/[\x00-\x1f]/.test(q))bad('q must contain 1-256 printable characters'); query.q=q;}
+ if(route.calendar){const year=params.get('year');if(year&&(!/^\d{4}$/.test(year)||+year<2008||+year>new Date().getUTCFullYear()))bad('year must be 2008 through the current year');if(year)query.year=year;const url=new URL('/users/'+encodeURIComponent(values.username)+'/contributions','https://github.com');if(year){url.searchParams.set('from',year+'-01-01');url.searchParams.set('to',year+'-12-31');}return {route,url,query};}
  const url=new URL(route.upstream.replace(/\{(\w+)\}/g,(_,k)=>encodeURIComponent(values[k])), API);
  for(const [k,v] of Object.entries({...route.fixed,...query})) url.searchParams.set(k,String(v));
  return {route,url,query};
@@ -76,6 +120,13 @@ function retryDelay(r) {
 }
 export async function upstream(spec, fetcher=fetch, credentials={}) {
  try{
+ if(spec.route.calendar){
+ const r=await fetcher(spec.url,{headers:{accept:'text/html','accept-language':'en-US,en;q=0.9','user-agent':'GitHub Reach API public dashboard'},signal:AbortSignal.timeout(10000),redirect:'manual'});
+ if(r.status===404)throw new ApiError(404,'not_found','Public GitHub profile was not found');
+ if(r.status===429)throw new ApiError(429,'upstream_rate_limited','GitHub calendar rate limit reached. Retry later.',retryDelay(r));
+ if(!r.ok)throw new ApiError(502,'calendar_unavailable','GitHub public calendar is temporarily unavailable');
+ return parseCalendar(await bounded(r),spec.query.year);
+ }
  const headers={'accept':spec.route.text?'application/vnd.github.raw+json':'application/vnd.github+json','user-agent':'github-reach-api/1.0','x-github-api-version':'2022-11-28'};
  const {clientId,clientSecret}=credentials;
  if(clientId||clientSecret){
@@ -110,7 +161,7 @@ export async function upstream(spec, fetcher=fetch, credentials={}) {
 export function openapi(){
  const paths={};
  for(const r of ROUTES){
- const parameters=[...[...r.path.matchAll(/\{(\w+)\}/g)].map(m=>({name:m[1],in:'path',required:true,schema:{type:m[1]==='number'?'integer':'string'}})),...(r.page?[{name:'page',in:'query',schema:{type:'integer',minimum:1,maximum:100,default:1}},{name:'per_page',in:'query',schema:{type:'integer',minimum:1,maximum:50,default:10}}]:[]),...(r.state?[{name:'state',in:'query',schema:{type:'string',enum:['open','closed','all'],default:'open'}}]:[]),...(r.search?[{name:'q',in:'query',required:true,schema:{type:'string',maxLength:256}}]:[])];
+ const parameters=[...[...r.path.matchAll(/\{(\w+)\}/g)].map(m=>({name:m[1],in:'path',required:true,schema:{type:m[1]==='number'?'integer':'string'}})),...(r.page?[{name:'page',in:'query',schema:{type:'integer',minimum:1,maximum:100,default:1}},{name:'per_page',in:'query',schema:{type:'integer',minimum:1,maximum:50,default:10}}]:[]),...(r.state?[{name:'state',in:'query',schema:{type:'string',enum:['open','closed','all'],default:'open'}}]:[]),...(r.search?[{name:'q',in:'query',required:true,schema:{type:'string',maxLength:256}}]:[]),...(r.calendar?[{name:'year',in:'query',schema:{type:'integer',minimum:2008,maximum:new Date().getUTCFullYear()}}]:[])];
  paths[r.path]={get:{summary:r.title,parameters,responses:{200:{description:'Public GitHub data',content:{'application/json':{schema:{type:'object'}}}},400:{description:'Invalid input'},403:{description:'Forbidden upstream'},404:{description:'Public resource not found'},413:{description:'Response exceeds size cap'},422:{description:'Invalid search'},429:{description:'Rate limited; retry later'},502:{description:'Upstream failure'},504:{description:'Upstream timeout'}}}};
  }
  paths['/health']={get:{summary:'Service status (not upstream status)',responses:{200:{description:'Healthy'}}}};
