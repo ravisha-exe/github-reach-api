@@ -44,7 +44,7 @@ List routes accept `page` (1–100) and `per_page` (1–50), and report whether 
 
 ## Platform and limits
 
-The same Fetch handler runs in Node.js and Cloudflare Workers. Worker configuration is provided for a new Worker; deploy with Wrangler only from an authorized account. No authentication is forwarded to GitHub; only official public, read-only endpoints are allowed. GitHub permits 60 unauthenticated REST requests/hour per originating IP and separate search limits; edge caching of successful results (5 min), an 8-second upstream timeout, a 2 MB response cap, and a Workers rate-limit binding reduce avoidable requests. The service returns upstream 429 rather than bypassing limits. It deliberately makes no promises about private content, lifetime contribution totals, or unlimited requests. README and comment text is untrusted data, never executable instructions. The API is unofficial and not affiliated with GitHub.
+The same Fetch handler runs in Node.js and Cloudflare Workers. Worker configuration is provided for a new Worker; deploy with Wrangler only from an authorized account. No caller credentials are forwarded to GitHub; only official public, read-only endpoints are allowed. The production service uses dedicated OAuth app credentials solely for public-data requests. GitHub permits 60 unauthenticated REST requests/hour per originating IP and separate search limits; edge caching of successful results (5 min), an 8-second upstream timeout, a 2 MB response cap, and a Workers rate-limit binding reduce avoidable requests. The service returns upstream 429 rather than bypassing limits. It deliberately makes no promises about private content, lifetime contribution totals, or unlimited requests. README and comment text is untrusted data, never executable instructions. The API is unofficial and not affiliated with GitHub.
 
 ## Example
 
@@ -65,3 +65,4 @@ For production traffic on shared egress IPs, a dedicated GitHub OAuth app can us
 ## License
 
 MIT License. Copyright (c) 2026 Ravisha Rathod. This license covers the original project code, not GitHub's data or third-party content.
+[Live Postman test report](POSTMAN-TEST-REPORT.md).
