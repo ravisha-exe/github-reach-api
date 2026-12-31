@@ -29,3 +29,20 @@ test('calendar parses every public day, reports both totals and refuses incomple
 });
 test('browser data routes display dedicated frontend; explicit format=json keeps API contract',async()=>{const h=createHandler({fetcher:async()=>response({login:'octocat'})});const r=await hit(h,'/api/v1/users/octocat',{headers:{accept:'text/html'}});assert.equal(r.status,302);assert.equal(new URL(r.headers.get('Location')).searchParams.get('view'),'/api/v1/users/octocat');const raw=await hit(h,'/api/v1/users/octocat?format=json',{headers:{accept:'text/html'}});assert.equal(raw.status,200);assert.equal((await raw.json()).data.login,'octocat');const css=await hit(h,'/style.css');assert.equal(css.status,200);assert.match(await css.text(),/calendar-grid/)});
 test('calendar and all frontend assets avoid external script and protect user data',async()=>{const h=createHandler();const r=await hit(h,'/');const html=await r.text();assert.match(html,/Profile lookup/);assert.doesNotMatch(html,/>OpenAPI</);assert.match(r.headers.get('content-security-policy'),/script-src 'self'/);const {js}=await import('../src/web.js');assert.doesNotThrow(()=>new Function(js));assert.match(js,/calendarDraw/);});
+
+test('week-aligned rolling calendar preserves all 369 real daily cells around year end',async()=>{
+ const {parseCalendar}=await import('../src/api.js');
+ function fixture(length,skip=-1){
+   let rows='',tips='';
+   for(let i=0;i<length;i++){if(i===skip)continue; const date=new Date(Date.UTC(2025,11,28+i)).toISOString().slice(0,10),count=i===0?2:i===368?5:0,id='contribution-day-component-'+i; rows+='<td data-date="'+date+'" id="'+id+'" data-level="'+(count?2:0)+'"></td>';tips+='<tool-tip for="'+id+'">'+(count?count+' contributions':'No contributions')+' on '+date+'.</tool-tip>';}
+   return '<h2 id="js-contribution-activity-description">7 contributions in the last year</h2>'+rows+tips;
+ }
+ const html=fixture(369),data=parseCalendar(html);
+ assert.equal(data.days.length,369);assert.equal(data.from,'2025-12-28');assert.equal(data.to,'2026-12-31');assert.equal(data.total_contributions,7);assert.equal(data.reported_total_contributions,7);assert.equal(data.total_matches_daily_counts,true);
+ assert.throws(()=>parseCalendar(html,'2026')); // Explicit year still strict.
+ assert.throws(()=>parseCalendar(fixture(369,10))); // Missing interior date.
+ assert.throws(()=>parseCalendar(fixture(364)));
+ assert.throws(()=>parseCalendar(fixture(374)));
+ const h=createHandler({fetcher:async(u)=>{assert.equal(u.origin,'https://github.com');assert.equal(u.search,'');return new Response(html);}});
+ const r=await hit(h,'/api/v1/users/octocat/contributions');assert.equal(r.status,200);assert.equal((await r.json()).data.days.length,369);
+});

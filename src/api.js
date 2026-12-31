@@ -42,7 +42,11 @@ export function parseCalendar(html, year) {
  const totalText=/([\d,]+)\s+contributions?\b/i.exec(heading.replace(/<[^>]*>/g,'').replace(/\s+/g,' ').trim());
  const expected=totalText?Number(totalText[1].replaceAll(',','')):NaN;
  const sum=days.reduce((a,d)=>a+d.count,0);
- if(days.length<365||days.length>366||!Number.isSafeInteger(expected)||expected<0)throw new ApiError(502,'calendar_unavailable','GitHub calendar could not be verified; no estimated counts are returned');
+ // GitHub's default rolling calendar starts at the preceding Sunday. It can
+ // include up to six leading days in addition to an inclusive year (366/367).
+ // Explicit calendar years must still contain exactly Jan 1 through Dec 31.
+ const maxDays=year?366:373;
+ if(days.length<365||days.length>maxDays||!Number.isSafeInteger(expected)||expected<0)throw new ApiError(502,'calendar_unavailable','GitHub calendar could not be verified; no estimated counts are returned');
  for(let i=0;i<days.length;i++){
   const t=Date.parse(days[i].date+'T00:00:00Z');
   if(!Number.isFinite(t)||new Date(t).toISOString().slice(0,10)!==days[i].date||(i&&t-Date.parse(days[i-1].date+'T00:00:00Z')!==86400000))throw new ApiError(502,'calendar_unavailable','GitHub calendar dates are incomplete or duplicated');
